@@ -129,17 +129,31 @@ class IpixelBleController(
     }
 
     @SuppressLint("MissingPermission")
-    fun showClock(rgb: ByteArray = COLOR_WHITE) {
+    fun showClock() {
+        showClock(COLOR_WHITE)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showClock(rgb: ByteArray) {
         val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
         val frames = buildClockFrames(now, rgb)
         enqueueAndSend(frames)
     }
 
     @SuppressLint("MissingPermission")
-    fun showClock(data: ByteArray) {
-        val text = data.toString(StandardCharsets.UTF_8)
-        val frames = buildClockFrames(text, COLOR_WHITE)
+    fun showClockText(timeText: String, rgb: ByteArray = COLOR_WHITE) {
+        val frames = buildClockFrames(timeText, rgb)
         enqueueAndSend(frames)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showClock(value: Any?) {
+        when (value) {
+            null -> showClock()
+            is ByteArray -> showClockText(value.toString(StandardCharsets.UTF_8))
+            is String -> showClockText(value)
+            else -> showClock()
+        }
     }
 
     @SuppressLint("MissingPermission")
