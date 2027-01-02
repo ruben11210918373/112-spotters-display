@@ -92,6 +92,13 @@ class IpixelBleController(
     }
 
     @SuppressLint("MissingPermission")
+    fun ensureConnected() {
+        if (!isConnected || gatt == null) {
+            connect()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
     fun showScrollingAlert(
         message: String,
         speed: Int = DEFAULT_SCROLL_SPEED,
@@ -113,9 +120,25 @@ class IpixelBleController(
     }
 
     @SuppressLint("MissingPermission")
+    fun showScrollingAlert(
+        data: ByteArray,
+        speed: Int = DEFAULT_SCROLL_SPEED
+    ) {
+        val text = data.toString(StandardCharsets.UTF_8)
+        showScrollingAlert(text, speed = speed)
+    }
+
+    @SuppressLint("MissingPermission")
     fun showClock(rgb: ByteArray = COLOR_WHITE) {
         val now = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
         val frames = buildClockFrames(now, rgb)
+        enqueueAndSend(frames)
+    }
+
+    @SuppressLint("MissingPermission")
+    fun showClock(data: ByteArray) {
+        val text = data.toString(StandardCharsets.UTF_8)
+        val frames = buildClockFrames(text, COLOR_WHITE)
         enqueueAndSend(frames)
     }
 
@@ -165,4 +188,64 @@ class IpixelBleController(
 
         isWriting = true
         @Suppress("DEPRECATION")
-        charac.value
+        charac.value = next
+        charac.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        @Suppress("DEPRECATION")
+        val started = g.writeCharacteristic(charac)
+        if (!started) {
+            isWriting = false
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun cleanupGatt() {
+        isConnected = false
+        isWriting = false
+        writeCharacteristic = null
+        gatt?.close()
+        gatt = null
+    }
+
+    private fun buildScrollingTextFrames(text: String, speed: Int, rgb: ByteArray): List<ByteArray> {
+        val textBytes = text.toByteArray(StandardCharsets.UTF_8)
+        val payload = ByteBuffer.allocate(16 + textBytes.size)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .putShort((textBytes.size + 12).toShort())
+            .put(byteArrayOf(0x00, 0x00))
+            .put(0x00)
+            .put(speed.toByte())
+            .put(0x01)
+            .put(0x01)
+            .put(rgb.getOrElse(0) { 0xFF.toByte() })
+            .put(rgb.getOrElse(1) { 0xA0.toByte() })
+            .put(rgb.getOrElse(2) { 0x00 })
+            .put(textBytes)
+            .array()
+
+        val length = payload.size + 4
+        val frame = ByteBuffer.allocate(length)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(length.toShort())
+            .put(byteArrayOf(0x05, 0x00))
+            .put(payload)
+            .array()
+
+        return listOf(frame)
+    }
+
+    private fun buildClockFrames(timeText: String, rgb: ByteArray): List<ByteArray> {
+        val timeBytes = timeText.toByteArray(StandardCharsets.ASCII)
+        val frame = ByteBuffer.allocate(10 + timeBytes.size)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .putShort((10 + timeBytes.size).toShort())
+            .put(byteArrayOf(0x06, 0x00))
+            .put(0x01)
+            .put(rgb.getOrElse(0) { 0xFF.toByte() })
+            .put(rgb.getOrElse(1) { 0xFF.toByte() })
+            .put(rgb.getOrElse(2) { 0xFF.toByte() })
+            .put(timeBytes)
+            .array()
+
+        return listOf(frame)
+    }
+}
